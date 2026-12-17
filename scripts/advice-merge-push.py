@@ -8,7 +8,7 @@
   1. git pull（防衝突）
   2. 合併三來源：現有 records.json ＋ extendsclass bin（多抓幾次收集各節點）
      ＋ 最新快照 last-snap.json（cron 剛取得、可能還沒成功寫進任何雲端）
-  3. 依 slot 去重（同 slot 留 ts 最新），slot 降冪，cap 300 筆
+  3. 依 slot 去重（保留已存紀錄，新增時優先用排程快照），slot 降冪，cap 300 筆
   4. 有變更才 commit + push
 
 用法：python3 advice-merge-push.py [last-snap.json 路徑]
@@ -44,17 +44,13 @@ def main():
             if not isinstance(r, dict) or not r.get('slot'):
                 continue
             r.pop('weights', None); r.pop('ok', None)
-            old = merged.get(r['slot'])
-            if old is None or str(r.get('ts', '')) > str(old.get('ts', '')):
-                merged[r['slot']] = r
+            merged.setdefault(r['slot'], r)
 
     rj = os.path.join(REPO, 'records.json')
     try:
         absorb(json.load(open(rj, encoding='utf-8')).get('records') or [])
     except Exception:
         pass
-    for _ in range(3):  # extendsclass 分裂節點：多抓幾次收集
-        absorb(fetch_bin())
     if snap_path and os.path.exists(snap_path):
         try:
             snap = json.load(open(snap_path, encoding='utf-8'))
@@ -63,6 +59,8 @@ def main():
         except Exception:
             pass
 
+    for _ in range(3):  # extendsclass 分裂節點：多抓幾次收集
+        absorb(fetch_bin())
     recs = sorted(merged.values(), key=lambda r: str(r.get('slot')), reverse=True)[:CAP]
     new_json = json.dumps({'records': recs}, ensure_ascii=False, separators=(',', ':'))
     old_json = ''

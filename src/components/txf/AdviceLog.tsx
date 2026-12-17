@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 
 // ════════════════════════════════════════════════════════════
 // 建議紀錄專欄：每整點/每半點自動記錄當下建議（買/賣/觀望、區間、平倉條件）
@@ -27,7 +27,7 @@ export default function AdviceLog() {
   const [current, setCurrent] = useState<SnapRecord | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [cloudOk, setCloudOk] = useState<boolean | null>(null);
-  const [backfilling, setBackfilling] = useState(false);
+  const savedSlot = useRef('');
   // ── 查詢狀態 ──
   const [q, setQ] = useState('');                    // 關鍵字
   const [dateFilter, setDateFilter] = useState('');  // 日期 YYYY-MM-DD
@@ -39,46 +39,39 @@ export default function AdviceLog() {
       if (!r.ok) return;
       const d = (await r.json()) as SnapRecord;
       setCurrent(d);
+      // 備援只負責收件，不能用它的部分紀錄取代主檔。
+      if (!d.slot || d.slot <= savedSlot.current) return;
       const p = await fetch('/api/advice-log', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(d),
       });
-      if (p.ok) {
-        const res = await p.json();
-        if (res.ok && Array.isArray(res.records)) {
-          setRecords(res.records);
-          setCloudOk(true);
-          return;
-        }
+      if (p.ok && (await p.json()).ok && d.slot > savedSlot.current) {
+        savedSlot.current = d.slot;
       }
-      setCloudOk(false);
-    } catch { /* ignore */ }
+    } catch { /* retry next tick */ }
   }, []);
 
   const loadCloud = useCallback(async () => {
     try {
       const r = await fetch('/api/advice-log', { cache: 'no-store' });
-      if (!r.ok) return;
+      if (!r.ok) throw new Error('history unavailable');
       const d = await r.json();
-      if (d.ok && Array.isArray(d.records)) {
-        setRecords(d.records);
-        setCloudOk(true);
+      if (!d.ok || d.source !== 'github' || !Array.isArray(d.records)) {
+        setCloudOk(false);
+        return;
       }
-    } catch { /* ignore */ }
+      setRecords(previous => {
+        const slots = new Map(previous.map(row => [row.slot, row]));
+        for (const row of d.records as SnapRecord[]) {
+          if (row.slot && !slots.has(row.slot)) slots.set(row.slot, row);
+        }
+        if (slots.size === previous.length) return previous;
+        return [...slots.values()].sort((a, b) => b.slot.localeCompare(a.slot)).slice(0, 300);
+      });
+      setCloudOk(true);
+    } catch { setCloudOk(false); }
   }, []);
-
-  // 回溯重建近 5 日紀錄（只在第一次載入且紀錄 < 100 筆時自動跑一次）
-  const runBackfill = useCallback(async () => {
-    setBackfilling(true);
-    try {
-      const r = await fetch('/api/advice-backfill', { cache: 'no-store' });
-      if (r.ok) {
-        await loadCloud();
-      }
-    } catch { /* ignore */ }
-    setBackfilling(false);
-  }, [loadCloud]);
 
   useEffect(() => {
     loadCloud();
@@ -87,14 +80,6 @@ export default function AdviceLog() {
     const sync = setInterval(loadCloud, 60_000);
     return () => { clearInterval(timer); clearInterval(sync); };
   }, [fetchSnap, loadCloud]);
-
-  // 紀錄少於 100 筆時自動回溯補齊近 5 日
-  useEffect(() => {
-    if (cloudOk === true && records.length > 0 && records.length < 100) {
-      runBackfill();
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cloudOk, records.length]);
 
   const dirColor = (dir: string) => dir === '多' ? '#f85149' : dir === '空' ? '#3fb950' : '#d29922';
 
@@ -125,11 +110,10 @@ export default function AdviceLog() {
     <div style={{ background: '#161b22', border: '1px solid #30363d', borderRadius: 10, marginBottom: 16, overflow: 'hidden' }}>
       <div style={{ padding: '12px 20px', borderBottom: '1px solid #21262d', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
         <span style={{ color: '#e6edf3', fontSize: 15, fontWeight: 800 }}>🕐 每 30 分鐘建議紀錄</span>
-        <span style={{ color: '#6b7280', fontSize: 12 }}>整點/半點自動上傳雲端存檔（線上可查，跨裝置同步，最多 300 筆）</span>
+        <span style={{ color: '#6b7280', fontSize: 12 }}>歷史以整點／半點存檔為準，即時建議另行更新（線上可查，跨裝置同步，最多 300 筆）</span>
         <span style={{ color: cloudOk === null ? '#6b7280' : cloudOk ? '#3fb950' : '#f85149', fontSize: 12 }}>
-          {cloudOk === null ? '⏳ 連線中…' : cloudOk ? '☁️ 雲端已連線' : '⚠ 雲端未連線（本機快取）'}
+          {cloudOk === null ? '⏳ 連線中…' : cloudOk ? '☁️ 雲端已連線' : '⚠ 主檔暫時無法同步'}
         </span>
-        {backfilling && <span style={{ color: '#a371f7', fontSize: 12 }}>⏳ 正在回溯重建近 5 日紀錄…</span>}
       </div>
 
       {/* 當下最新建議 */}
