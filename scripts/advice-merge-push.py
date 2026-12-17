@@ -36,7 +36,7 @@ def fetch_bin():
 
 def main():
     snap_path = sys.argv[1] if len(sys.argv) > 1 else None
-    git('pull', '--rebase', '-q')  # 失敗也繼續（離線等），push 時再處理
+    git('pull', '--rebase', '-q').check_returncode()
 
     merged = {}  # slot -> record
     def absorb(recs):
@@ -47,10 +47,22 @@ def main():
             merged.setdefault(r['slot'], r)
 
     rj = os.path.join(REPO, 'records.json')
-    try:
-        absorb(json.load(open(rj, encoding='utf-8')).get('records') or [])
-    except Exception:
-        pass
+    with open(rj, encoding='utf-8') as f:
+        primary = json.load(f)['records']
+    if not primary:
+        raise ValueError('empty history')
+    absorb(primary)
+    # Recover unsent local captures after an outage, oldest capture first.
+    archive = os.path.join(os.path.dirname(__file__), '../data/snap-archive.jsonl')
+    if os.path.isfile(archive):
+        with open(archive) as f:
+            for line in f:
+                try:
+                    row = json.loads(line)
+                    if row.get('ok') and row.get('dir') and row.get('slot','') > primary[0]['slot']:
+                        absorb([row])
+                except (ValueError, AttributeError):
+                    continue
     if snap_path and os.path.exists(snap_path):
         try:
             snap = json.load(open(snap_path, encoding='utf-8'))
@@ -69,14 +81,16 @@ def main():
     except Exception:
         pass
     if new_json == old_json:
+        git('push', '-q', 'origin', 'HEAD').check_returncode()
         print(f'merge: no change n={len(recs)}')
         return
     open(rj, 'w', encoding='utf-8').write(new_json)
-    git('add', 'records.json')
+    git('add', 'records.json').check_returncode()
     top = recs[0]['slot'] if recs else '?'
-    git('commit', '-q', '-m', f'records: n={len(recs)} top={top}')
+    git('commit', '-q', '-m', f'records: n={len(recs)} top={top}').check_returncode()
     p = git('push', '-q', 'origin', 'HEAD')
     status = 'pushed' if p.returncode == 0 else f'PUSH_FAIL rc={p.returncode} {p.stderr.strip()[:120]}'
+    p.check_returncode()
     print(f'merge: n={len(recs)} top={top} {status}')
 
 if __name__ == '__main__':

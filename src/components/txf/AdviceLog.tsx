@@ -112,8 +112,11 @@ export default function AdviceLog() {
         <span style={{ color: '#e6edf3', fontSize: 15, fontWeight: 800 }}>🕐 每 30 分鐘建議紀錄</span>
         <span style={{ color: '#6b7280', fontSize: 12 }}>歷史以整點／半點存檔為準，即時建議另行更新（線上可查，跨裝置同步，最多 300 筆）</span>
         <span style={{ color: cloudOk === null ? '#6b7280' : cloudOk ? '#3fb950' : '#f85149', fontSize: 12 }}>
-          {cloudOk === null ? '⏳ 連線中…' : cloudOk ? '☁️ 雲端已連線' : '⚠ 主檔暫時無法同步'}
+          {cloudOk === null ? '⏳ 連線中…' : cloudOk ? '☁️ 主檔已連線' : '⚠ 主檔暫時無法同步'}
         </span>
+        {records.length > 0 && <span style={{ color: '#8b949e', fontSize: 12 }}>
+          最新存檔 {records[0].slot}（台北） · 紫色回溯列為行情推估，不計入復盤
+        </span>}
       </div>
 
       {/* 當下最新建議 */}

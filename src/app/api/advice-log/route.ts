@@ -30,16 +30,28 @@ const GH_RAW = 'https://raw.githubusercontent.com/mrnielin-max/txf-advice-data/m
 let ghCache: { t: number; recs: SnapRecord[] } | null = null;
 async function readGithub(): Promise<SnapRecord[] | null> {
   if (ghCache && Date.now() - ghCache.t < 60_000) return ghCache.recs;
-  try {
-    const r = await fetch(`${GH_RAW}?cb=${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
-    if (!r.ok) return ghCache ? ghCache.recs : null;
-    const d = (await r.json()) as { records?: SnapRecord[] };
-    if (Array.isArray(d.records)) {
-      ghCache = { t: Date.now(), recs: d.records };
-      return d.records;
-    }
-  } catch { /* fallthrough */ }
-  return ghCache ? ghCache.recs : null;
+  // Raw CDN replicas may lag after a push. Compare with the same repository's
+  // contents endpoint when the last snapshot is more than one interval old.
+  let best = ghCache?.recs;
+  let refreshed = false;
+  for (const url of [GH_RAW, 'https://api.github.com/repos/mrnielin-max/txf-advice-data/contents/records.json']) {
+    try {
+      const r = await fetch(url + '?cb=' + Date.now(), {
+        headers: { Accept: 'application/vnd.github.raw+json', 'User-Agent': 'txf-cockpit' },
+        cache: 'no-store', signal: AbortSignal.timeout(12000),
+      });
+      if (!r.ok) continue;
+      const d = (await r.json()) as { records?: SnapRecord[] };
+      const rows = d.records;
+      if (!Array.isArray(rows) || !rows[0]?.slot) continue;
+      refreshed = true;
+      if (!best?.length || rows[0].slot >= best[0].slot) best = rows;
+      const age = Date.now() - Date.parse(best[0].slot.replace(' ', 'T') + ':00+08:00');
+      if (age < 35 * 60_000) break;
+    } catch { /* keep last good snapshot */ }
+  }
+  if (refreshed && best) ghCache = { t: Date.now(), recs: best };
+  return best ?? null;
 }
 const MAX_RECORDS = 120;
 const MAX_BIN_BYTES = 70_000; // 實測 75KB PUT 可過、108KB 被拒；留安全邊際

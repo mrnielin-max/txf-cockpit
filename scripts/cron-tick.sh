@@ -7,9 +7,17 @@ BASE="https://txf-cockpit.vercel.app"
 LOGDIR="/home/mrnie/txf-cockpit/logs"
 DATADIR="/home/mrnie/txf-cockpit/data"
 mkdir -p "$LOGDIR" "$DATADIR"
+exec 9>"$DATADIR/tick.lock"
+flock -n 9 || exit 0
+# Windows can start WSL on demand. Both schedulers use Taipei time and one lock.
+read -r dow hm minute < <(TZ=Asia/Taipei date '+%u %H%M %M')
+h=$((10#$hm))
+if ! (( (dow<=5 && ((h>=845 && h<1345) || h>=1500)) || (dow>=2 && dow<=6 && h<500) )); then exit 0; fi
+key=$(TZ=Asia/Taipei date '+%F %H:')$((10#$minute/30*3))0
+if [[ -f "$DATADIR/tick.success" && $(cat "$DATADIR/tick.success") == "$key" ]]; then exit 0; fi
 T=$(date +%s)
-SNAP=$(curl -s -m 90 "$BASE/api/snap-advice?tick=$T")
-if [ -n "$SNAP" ] && echo "$SNAP" | head -c 20 | grep -q '{'; then
+SNAP=$(curl -fsS --retry 2 -m 90 "$BASE/api/snap-advice?tick=$T")
+if python3 -c 'import sys,json; d=json.load(sys.stdin);sys.exit(0 if d.get("ok") and d.get("slot")==sys.argv[1] and d.get("dir") else 1)' "$key" <<< "$SNAP"; then
   # 本地存檔：完整快照 append 到 JSONL（雲端掛了也能事後補回）
   echo "$SNAP" >> "$DATADIR/snap-archive.jsonl"
   echo "$SNAP" > "$DATADIR/last-snap.json"
@@ -32,7 +40,10 @@ fi
 # 合併 records.json + extendsclass 各節點 + 最新快照 → git push GitHub
 # （extendsclass 有分裂節點問題，2026-11-25 起 GitHub 為權威資料源）
 MRG=$(python3 /home/mrnie/txf-cockpit/scripts/advice-merge-push.py "$DATADIR/last-snap.json" 2>&1)
+rc=$?
 echo "$(date -Is) $MRG" >> "$LOGDIR/tick.log"
+if [[ $rc != 0 || "$SLOT" != "$key" ]]; then exit 1; fi
+echo "$key" > "$DATADIR/tick.success"
 RV=$(curl -s -m 240 "$BASE/api/auto-review?tick=$T")
 echo "$(date -Is) review ran=$(echo "$RV" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("ranNow"))' 2>/dev/null)" >> "$LOGDIR/tick.log"
 # 日誌輪替：tick.log 留最近 2000 行；JSONL 存檔留最近 5000 行
