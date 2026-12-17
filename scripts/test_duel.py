@@ -50,6 +50,12 @@ class Simulation(unittest.TestCase):
         self.assertEqual(independent([a,b]),[a])
         self.assertEqual(independent([a,b],['A']),[b])
         self.assertFalse(learn([a]*10)[0]['block'])
+    def test_paired(self):
+        from duel_run import paired
+        state=dict(version='trial',blocked=['日盤·多·強'])
+        r=dict(self.r,candidate='trial',paperDir='觀望')
+        rows=[r,dict(r,candidate='other'),dict(r,paperDir='多'),self.r]
+        self.assertEqual(list(paired(rows,state)),[r])
     def test_gate(self):
         self.assertFalse(all(compare([],[])['checks'].values()))
         trades=[]

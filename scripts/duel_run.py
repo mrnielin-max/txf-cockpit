@@ -32,6 +32,15 @@ def replay(rows,books,cutoff,strict):
         else:reasons[x]+=1
     return trades,dict(reasons)
 
+def paired(rows,state):
+    # Reject missing/stale versions and any disagreement with the frozen filter.
+    from duel import context
+    for r in rows:
+        if not r.get('symbol') or r.get('candidate')!=state['version']:continue
+        if r.get('dir') not in ('多','空','觀望'):continue
+        expected='觀望' if context(r) in state['blocked'] else r['dir']
+        if r.get('paperDir')==expected:yield r
+
 def build():
     current=now()
     today=current.date()
@@ -58,7 +67,7 @@ def build():
         save(DATA/('training-'+str(first)+'.json'),training)
     deadline=dt.date.fromisoformat(state['deadline'])
     stop=dt.datetime.combine(deadline,dt.time())
-    valid=[r for r in rows if state['start']<=r['slot']<state['deadline']]
+    valid=[r for r in paired(rows,state) if state['start']<=r['slot']<state['deadline']]
     trades,reasons=replay(valid,books,min(asof,stop),True)
     result=compare(trades,state['blocked'])
     bad=sum(v for k,v in reasons.items() if k in INVALID)
@@ -80,7 +89,7 @@ def build():
         save(DATA/('decision-'+state['start']+'.json'),state)
     monitor=None
     if state['status']=='active':
-        after=[r for r in rows if r['slot']>=state['activatedAt']]
+        after=[r for r in paired(rows,state) if r['slot']>=state['activatedAt']]
         live,_=replay(after,books,asof,True)
         monitor=compare(live,state['blocked'])
         a,b=monitor['old'],monitor['new']

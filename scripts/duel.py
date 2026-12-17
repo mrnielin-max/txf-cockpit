@@ -135,7 +135,7 @@ def compare(trades,blocked):
     lower=statistics.mean(diffs)-2.58*statistics.stdev(diffs)/math.sqrt(n) if n>=2 else 0
     checks={'兩版各滿 20 筆':min(old['n'],new['n'])>=20,'至少 12 個交易週':n>=12,
         '新版淨利為正且更高':new['net']>max(old['net'],0),'每筆淨利提高':new['avg']>old['avg'],
-        '最大回撤未增加':new['dd']<=old['dd'],'移除最佳週仍改善':sum(diffs)>max(diffs,default=0),
+        '最大回撤未增加':old['n']>0 and new['n']>0 and new['dd']<=old['dd'],'移除最佳週仍改善':sum(diffs)>max(diffs,default=0),
         '週差額保守下界為正':lower>0}
     return dict(old=old,new=new,weeks=n,lower=round(lower,1),checks=checks,
                 recent=[dict(x,version=v) for v,items in [('舊',a),('新',b)] for x in items[-5:]])
