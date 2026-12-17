@@ -46,6 +46,8 @@ if [[ $rc != 0 || "$SLOT" != "$key" ]]; then exit 1; fi
 echo "$key" > "$DATADIR/tick.success"
 RV=$(curl -s -m 240 "$BASE/api/auto-review?tick=$T")
 echo "$(date -Is) review ran=$(echo "$RV" | python3 -c 'import json,sys;d=json.load(sys.stdin);print(d.get("ranNow"))' 2>/dev/null)" >> "$LOGDIR/tick.log"
+# Run only after the snapshot has been safely published.
+timeout 480 python3 /home/mrnie/txf-cockpit/scripts/duel_run.py --cron --publish >> "$LOGDIR/duel.log" 2>&1 || echo "$(date -Is) duel failed; retry next tick" >> "$LOGDIR/tick.log"
 # 日誌輪替：tick.log 留最近 2000 行；JSONL 存檔留最近 5000 行
 tail -n 2000 "$LOGDIR/tick.log" > "$LOGDIR/tick.log.tmp" && mv "$LOGDIR/tick.log.tmp" "$LOGDIR/tick.log"
 tail -n 5000 "$DATADIR/snap-archive.jsonl" > "$DATADIR/snap-archive.jsonl.tmp" && mv "$DATADIR/snap-archive.jsonl.tmp" "$DATADIR/snap-archive.jsonl"

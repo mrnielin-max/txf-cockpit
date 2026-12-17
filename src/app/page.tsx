@@ -11,6 +11,7 @@ import AIVerdict from '@/components/txf/AIVerdict';
 import CycleSimChart from '@/components/txf/CycleSimChart';
 import MyPosition from '@/components/txf/MyPosition';
 import AdviceLog from '@/components/txf/AdviceLog';
+import DuelPanel from '@/components/txf/DuelPanel';
 import AutoReview from '@/components/txf/AutoReview';
 
 export default function Home() {
@@ -79,6 +80,7 @@ export default function Home() {
           <AdviceLog />
 
           {/* ⑨ 每日自動複盤：收盤後自動檢討命中率、偵測缺失、自動優化因子權重 */}
+          <DuelPanel />
           <AutoReview />
         </div>
       </div>

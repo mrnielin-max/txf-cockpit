@@ -1,3 +1,4 @@
+import { readDuel, decide, active } from '@/lib/duel';
 import { NextResponse } from 'next/server';
 import { fetchMisQuoteList, MisQuote, pickFrontContract, fetchSiteTxf } from '@/lib/taifexMis';
 import { buildOutlook } from '@/lib/outlook';
@@ -70,6 +71,7 @@ function chgFromYahoo(q: unknown, maxAbsPct = 25): number | null {
 }
 
 export async function GET() {
+  const duelPromise = readDuel();
   const nowCST = new Date(Date.now() + 8 * 3600 * 1000); // 台北時間（UTC+8 平移）
   const hm = nowCST.toISOString().slice(11, 16);
   const dow = nowCST.getUTCDay();
@@ -344,9 +346,19 @@ export async function GET() {
   // 預期盤勢：說明這筆建議「預期哪個時段的盤勢 + 原因」（用戶要求不可只給方向不給理由）
   const outlook = buildOutlook(dirFinal, phaseLabel, score, [...drivers, `波段評估週期至 ${cycleEndLabel}（只給波段建議、不給長線）`].join('；'));
 
+  const duel = await duelPromise;
+  const decision = decide(duel,phaseLabel,dirFinal,score);
+  const baseline = {dir:dirFinal,advice,zone,exitRule,outlook};
+  const quote = refFromSite ? siteTxf?.front : null;
+  const paperDir = decision.veto ? '觀望' : dirFinal;
+  const ts = new Date(Date.now()+8*3600*1000).toISOString().slice(0,19).replace('T',' ');
   return NextResponse.json({
+    model: active(duel) ? duel?.version : 'V1',
+    candidate: duel?.version, paperDir, situation: decision.key,
+    symbol: quote?.symbol || fqPick?.SymbolID || null,
+    quoteAt: quote ? String(quote.date)+String(quote.time).padStart(6,'0') : (fqPick?.CDate || '')+(fqPick?.CTime || '').padStart(6,'0'),
     ok: true,
-    ts: nowCST.toISOString().slice(0, 19).replace('T', ' ') + ' (台北)',
+    ts: ts + ' (台北)',
     date: dateStr,
     slot: `${dateStr} ${slotHM}`,
     hm, phaseLabel,
@@ -360,5 +372,10 @@ export async function GET() {
     outlook,
     live: { es, nq, twn, smh, nvda, vix, a50Chg },
     weights: W,
+    ...(decision.apply ? {
+      baseline, dir:'觀望', advice:'新版風控：觀望', zone:'不新增部位',
+      exitRule:'既有部位沿用原出場規則',
+      outlook:'歷史風險情境：'+decision.key+'。舊版為'+dirFinal+'，新版暫停進場。',
+    } : {}),
   });
 }

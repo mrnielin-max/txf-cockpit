@@ -20,6 +20,7 @@ interface SnapRecord {
   drivers: string;
   outlook?: string;    // 預期盤勢 + 原因（新紀錄才有）
   backfilled?: boolean;
+  model?: string; candidate?: string; paperDir?: string; baseline?: {dir:string};
 }
 
 export default function AdviceLog() {
@@ -126,7 +127,7 @@ export default function AdviceLog() {
             <span style={{ background: dirColor(current.dir), color: '#0d1117', fontWeight: 900, fontSize: 15, padding: '4px 14px', borderRadius: 6 }}>
               {current.advice}
             </span>
-            <span style={{ color: '#c9d1d9', fontSize: 13 }}>快照分數 {current.score > 0 ? '+' : ''}{current.score} · {current.phaseLabel} · 現價 {current.ref ? Math.round(current.ref).toLocaleString() : '--'} 點</span>
+            <span style={{ color: '#c9d1d9', fontSize: 13 }}>正式 {current.model || 'V1'} · 舊版 {current.baseline?.dir || current.dir} · 新版 {current.paperDir || '待同步'} · 舊版分數 {current.score > 0 ? '+' : ''}{current.score} · {current.phaseLabel} · 現價 {current.ref ? Math.round(current.ref).toLocaleString() : '--'} 點</span>
             <span style={{ color: '#6b7280', fontSize: 12 }}>{current.ts}</span>
           </div>
           <div style={{ fontSize: 13, lineHeight: 1.8, color: '#c9d1d9' }}>
@@ -201,7 +202,7 @@ export default function AdviceLog() {
                   </td>
                   <td style={{ padding: '7px 8px', borderBottom: '1px solid #161b22', whiteSpace: 'nowrap' }}>{r.ref ? Math.round(r.ref).toLocaleString() : '--'}</td>
                   <td style={{ padding: '7px 8px', borderBottom: '1px solid #161b22' }}>{r.score > 0 ? '+' : ''}{r.score}</td>
-                  <td style={{ padding: '7px 8px', borderBottom: '1px solid #161b22', whiteSpace: 'nowrap' }}>{r.advice}</td>
+                  <td style={{ padding: '7px 8px', borderBottom: '1px solid #161b22', whiteSpace: 'nowrap' }}>{r.advice}{r.candidate && <div style={{fontSize:12,color:'#aab7c7'}}>舊 {r.baseline?.dir || r.dir} ／ 新 {r.paperDir}</div>}</td>
                   <td style={{ padding: '7px 8px', borderBottom: '1px solid #161b22' }}>
                     {r.zone}<br />
                     <span style={{ color: '#6b7280', fontSize: 11.5 }}>{r.exitRule}</span>

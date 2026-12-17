@@ -40,9 +40,9 @@ export default function AutoReview() {
   return (
     <div style={{ background: '#0d1117', border: '1px solid #21262d', borderRadius: 10, padding: '14px 16px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-        <span style={{ fontSize: 15, fontWeight: 800, color: '#e6edf3' }}>🔁 每日自動複盤</span>
+        <span style={{ fontSize: 15, fontWeight: 800, color: '#e6edf3' }}>V1 舊版對照 · 每日方向複盤</span>
         <span style={{ fontSize: 11, color: '#6b7280' }}>
-          日盤 14:00 / 夜盤 05:10 收盤後自動檢討 · 命中率統計 · 因子權重自動優化（不用人工確認）
+          日盤加權指數、夜盤美股期貨 · 僅供舊版調權，不作新版升級依據
         </span>
         {d?.ranNow?.length ? <span style={{ fontSize: 11, color: '#3fb950', fontWeight: 700 }}>✔ 剛完成複盤：{d.ranNow.join('、')}</span> : null}
       </div>

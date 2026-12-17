@@ -279,7 +279,11 @@ export async function GET(req: Request) {
   const rerunIds = rerunParam.split(',').map(s => s.trim()).filter(Boolean).slice(0, 6);
 
   if (pending.length || rerunIds.length) {
-    const allRecs = await readAdvice();
+    // Keep V1 attribution independent of any promoted entry filter.
+    const allRecs = (await readAdvice()).map(r => {
+      const original = (r as AdvRec & {baseline?: {dir: AdvRec['dir']}}).baseline;
+      return original ? {...r, dir: original.dir} : r;
+    });
     const targets: { id: string; date: string; session: '日盤' | '夜盤' }[] = [
       ...pending.slice(0, 4).map(p => ({ ...p, session: p.session as '日盤' | '夜盤' })),
       ...rerunIds.map(id => ({ id, date: id.slice(0, 10), session: (id.endsWith('-night') ? '夜盤' : '日盤') as '日盤' | '夜盤' })),
